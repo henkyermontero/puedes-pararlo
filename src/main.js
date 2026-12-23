@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { arrived, whileLoading } from './loading.js';
 import { buildPlay } from './play.js';
 import { loadPeople } from './people.js';
+import { buildPipeline, startLevel } from './render.js';
 import { pick } from './replays.js';
 import { crowd } from './stadium.js';
 import { at, buildWorld } from './world.js';
@@ -16,31 +18,39 @@ $('another').textContent = words.another; $('another').href = `${import.meta.env
 $('scene').setAttribute('aria-label', words.scene); $('controls').setAttribute('aria-label', words.controls); document.querySelector('.cams').setAttribute('aria-label', words.camera); $('seek').setAttribute('aria-label', words.time);
 document.querySelectorAll('[data-cam]').forEach((b, i) => { b.textContent = words.cams[i]; }); $('speed').setAttribute('aria-label', `${words.speed}: ${words.speeds[0]}`);
 const canvas = $('scene');
+whileLoading((part) => document.body.style.setProperty('--done', part));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: film });
 } catch (e) {
   $('error').hidden = false; $('controls').hidden = true;
   throw e;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
 
-await document.fonts.load('800 150px "Sofia Sans Condensed"').catch(() => {}); // shirt numbers use it
+// Everything loads at once. The stadium needs only the crowd, so it is built and drawn while the players are still on their way.
+const font = document.fonts.load('800 150px "Sofia Sans Condensed"').catch(() => {}), coming = Promise.all([loadPeople(), font]); // shirt numbers use the font
+coming.catch(() => {}); // reported below
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
-const [people, sheet] = await Promise.all([loadPeople(), new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}players/crowd.png`)]).catch((e) => {
+const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 400);
+const failed = (e) => {
   $('error').textContent = words.broken; $('error').hidden = false; $('about').textContent = text[1]; $('controls').hidden = true; throw e;
-});
+};
+const sheet = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}players/crowd.webp`).catch(failed); arrived('crowd.webp');
 sheet.colorSpace = THREE.SRGBColorSpace;
-const { goal, ball } = buildWorld(scene, renderer, data, sheet);
+const level = ['high', 'mid', 'low'].find((l) => l === params.get('level')) ?? startLevel(), { goal, ball, sun, lamps } = buildWorld(scene, renderer, data, sheet, { fine: level === 'high' });
+const pipe = buildPipeline(renderer, scene, camera, { sun, lamps, calm, level });
 
+camera.position.copy(at(...data.tvPos)); camera.lookAt(at(9, 0, 1)); camera.fov = 16; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+pipe.resize(innerWidth, innerHeight); pipe.render();
+const [people] = await coming.catch(failed);
 const { byId, pathAt, rowAt, placeAll } = buildPlay(scene, data, { goal, ball, people, hero: !film }); // Fredy's own model, except in the films already made
+
+for (const p of Object.values(byId)) pipe.track(p.mesh);
+pipe.track(ball);
 
 // ---- Cameras ----
 // Each view returns where to stand, what to look at, and a vertical field of view.
@@ -158,7 +168,7 @@ addEventListener('keydown', (e) => {
 });
 
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
+  pipe.resize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); dirty = true;
 }
 addEventListener('resize', resize);
@@ -166,19 +176,22 @@ orbit.addEventListener('change', () => { if (!view) dirty = true; });
 
 resize(); setView(view); blend = 1; sync();
 $('about').textContent = text[1]; document.body.dataset.ready = ''; // the controls appear once they work
-let before = performance.now();
+let before = performance.now(), still = 0, slowFor = 0; // still: pictures drawn since something last moved
 renderer.setAnimationLoop((ms) => {
-  const dt = Math.min(0.1, Math.max(0, (ms - before) / 1000)); before = ms;
+  const real = (ms - before) / 1000, dt = Math.min(0.1, Math.max(0, real)); before = ms;
+  if (playing && real > 0.024 && real < 0.2) slowFor += real; else slowFor = Math.max(0, slowFor - dt);
+  if (slowFor > 1.2) { pipe.slower(); slowFor = 0; }
   if (playing) {
     time = Math.min(data.end, time + dt * speeds[speedAt][0]);
     if (time >= data.end) playing = false;
     sync();
   }
   if (!view) orbit.update();
-  if (!dirty && blend >= 1) return; // nothing moved: let the computer rest
+  still = dirty || blend < 1 ? 0 : still + 1;
+  if (still > 24) return; // nothing moved and the picture has settled: let the computer rest
   dirty = false;
   placeAll(time); placeCamera(dt);
-  renderer.render(scene, camera);
+  pipe.render(dt);
 });
 
 // Film mode (?film): tools/film.mjs draws exact frames through this instead of the live loop.
@@ -226,6 +239,6 @@ if (params.has('film')) {
     camera.rotateX(jolt[0]); camera.rotateY(jolt[1]);
     placeAll(t);
     byId.GK.mesh.visible = cam !== 'keeper';
-    renderer.render(scene, camera);
+    pipe.cut(); for (let i = 0; i < 12; i++) pipe.render();
   };
 }

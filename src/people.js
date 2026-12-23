@@ -3,11 +3,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
+import { arrived } from './loading.js';
+import { heightOf, knit, normalMap, roughnessMap } from './materials.js';
+
 const { clamp, smoothstep } = THREE.MathUtils;
 const DIR = `${import.meta.env.BASE_URL}players/`;
 const STRIDE = 3.45;       // metres covered by one full running cycle
 const HIT = 23 / 30;       // seconds into the kick clip when the foot meets the ball
-const image = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(src)); i.src = DIR + src; });
+const image = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => { arrived(src); ok(i); }; i.onerror = () => no(new Error(src)); i.src = DIR + src; });
 const texture = (img, srgb) => { const t = new THREE.Texture(img); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 
 // Fredy's own model, once tools/add_fredy.py has made it. Until then he is the footballer in the Cartagena kit.
@@ -15,10 +18,9 @@ const OWN = Object.values(import.meta.glob('../characters/fredy-cartagena/fredy-
 let ready;
 export function loadPeople() {
   return ready ??= (async () => {
-    const loader = new GLTFLoader(), names = ['a', 'b'];
-    const [ga, gb, hair, ...pics] = await Promise.all([loader.loadAsync(DIR + 'a.glb'), loader.loadAsync(DIR + 'b.glb'), image('b-hair.png'),
-      ...names.flatMap((n) => ['body.jpg', 'kit.png', 'head.jpg', 'body-n.jpg', 'head-n.jpg'].map((f) => image(`${n}-${f}`)))]);
-    const own = OWN && await loader.loadAsync(OWN);
+    const loader = new GLTFLoader(), names = ['a', 'b'], model = async (url, name, size) => { const g = await loader.loadAsync(url, (e) => arrived(name, e.loaded / size)); arrived(name); return g; };
+    const [own, ga, gb, hair, ...pics] = await Promise.all([OWN && model(OWN, 'fredy', 1.2e6), model(DIR + 'a.glb', 'a.glb', 7.7e5), model(DIR + 'b.glb', 'b.glb', 8.1e5), image('b-hair.webp'),
+      ...names.flatMap((n) => ['body.webp', 'kit.webp', 'head.webp', 'body-n.webp', 'head-n.webp'].map((f) => image(`${n}-${f}`)))]);
     const all = Object.fromEntries([ga, gb].map((g, i) => {
       const [body, kit, head, bodyN, headN] = pics.slice(i * 5, i * 5 + 5);
       return [names[i], { scene: g.scene, clips: g.animations, body, kit, bodyN: texture(bodyN), head: texture(head, true), headN: texture(headN), hair: texture(hair, true) }];
@@ -34,7 +36,8 @@ function photoLight(scene) {
   scene.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material, face = /Head|Hair/.test(m.name);
-    if (!m.emissiveMap) { m.color.setScalar(0.62); m.emissive.set('#fff'); m.emissiveMap = m.map; m.emissiveIntensity = 0.3; m.map.anisotropy = 8; }
+    if (!m.normalMap && !/Hair/.test(m.name)) surface(m, face);
+    if (!m.emissiveMap) { m.color.setScalar(0.62); m.emissive.set('#fff'); m.emissiveMap = m.map; m.emissiveIntensity = 0.24; m.map.anisotropy = 8; }
     if (!face) return;
     const n = o.geometry.attributes.normal, p = o.geometry.attributes.position;
     for (let i = 0; i < n.count; i++) {
@@ -42,6 +45,14 @@ function photoLight(scene) {
       v.fromBufferAttribute(n, i); out.set(p.getX(i), p.getY(i) - 1.6, p.getZ(i)).normalize(); v.lerp(out, k).normalize(); n.setXYZ(i, v.x, v.y, v.z);
     }
   });
+}
+
+// Folds, seams and features read from his own pictures, and what is cloth, skin or hair from their colours.
+function surface(m, face) {
+  const S = 512, img = m.map.image, h = heightOf(img, S), d = read(img, S)[1].getImageData(0, 0, S, S).data;
+  m.normalMap = normalMap(h, S, S, face ? 0.8 : 1.3, { wrap: false, flipY: false }); m.normalScale.setScalar(face ? 0.35 : 0.6);
+  m.roughnessMap = roughnessMap(S, S, (i) => { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], skin = r > 60 && r > g * 1.18 && g > b * 1.05 && b > r * 0.3; return face ? (r < 70 ? 0.78 : 0.5) : skin ? 0.5 : 0.84; }, false);
+  m.roughness = 1; m.metalness = 0; if (!face) knit(m);
 }
 
 const read = (img, size) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, size, size); return [c, g]; };
@@ -92,13 +103,14 @@ const SHORTS_X = 667, TAPE_X = [0, 215], INK_X = 632;
 
 export function buildPerson(people, number, kitName, kits, model = 'a', hero = false) {
   const own = hero && people.fredy, who = own || people[model], root = new THREE.Group(), kit = hero ? CARTAGENA : kits[kitName], keeper = kitName === 'keeper';
-  const body = clone(who.scene); body.children.filter((o) => o.name.startsWith('glove')).forEach((o) => body.remove(o));
+  const body = clone(who.scene), skinOrCloth = own ? null : who.rough ??= (() => { const S = 512, k = read(who.kit, S)[1].getImageData(0, 0, S, S).data; return roughnessMap(S, S, (i) => 0.5 + 0.34 * Math.min(1, (k[i * 4] + k[i * 4 + 1] + k[i * 4 + 2]) / 255), false); })(); body.children.filter((o) => o.name.startsWith('glove')).forEach((o) => body.remove(o));
   const mats = own ? null : {
-    body: new THREE.MeshStandardMaterial({ map: hero ? dressFredy(paintKit(who, kit, number, keeper, true)) : paintKit(who, kit, number, keeper), normalMap: who.bodyN, roughness: 0.78 }),
-    head: new THREE.MeshStandardMaterial({ map: hero ? darkHair(who.head) : who.head, normalMap: who.headN, roughness: 0.62 }),
-    hair: new THREE.MeshStandardMaterial({ map: who.hair, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }),
+    body: new THREE.MeshStandardMaterial({ map: hero ? dressFredy(paintKit(who, kit, number, keeper, true)) : paintKit(who, kit, number, keeper), normalMap: who.bodyN, roughnessMap: skinOrCloth, roughness: 1 }),
+    head: new THREE.MeshStandardMaterial({ map: hero ? darkHair(who.head) : who.head, normalMap: who.headN, roughness: 0.5 }),
+    hair: new THREE.MeshStandardMaterial({ map: who.hair, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7 }),
   };
-  body.traverse((o) => { if (o.isMesh) { if (mats) o.material = mats[o.material.name] ?? mats.body; o.castShadow = true; o.receiveShadow = !own; o.frustumCulled = false; } });
+  if (mats) knit(mats.body);
+  body.traverse((o) => { if (o.isMesh) { if (mats) o.material = mats[o.material.name] ?? mats.body; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   root.add(body);
   const mixer = new THREE.AnimationMixer(body);
   const act = Object.fromEntries(who.clips.map((c) => { const a = mixer.clipAction(c); a.play(); a.paused = true; a.setEffectiveWeight(0); return [c.name, a]; }));
@@ -136,7 +148,7 @@ export function buildGloves(people, sleeveColor) {
     for (const m of mesh) {
       const g = m.geometry.clone().rotateX(Math.PI / 2), p = g.attributes.position, n = g.attributes.normal;
       for (let i = 0; i < p.count; i++) if (p.getY(i) > -0.07) p.setXYZ(i, p.getX(i) * 1.06 + n.getX(i) * 0.007, p.getY(i) + n.getY(i) * 0.005, p.getZ(i) + n.getZ(i) * 0.008); // padding
-      const mat = new THREE.MeshStandardMaterial({ normalMap: people.a.bodyN, roughness: 0.6, side: THREE.DoubleSide });
+      const mat = new THREE.MeshPhysicalMaterial({ normalMap: people.a.bodyN, roughness: 0.52, clearcoat: 0.18, clearcoatRoughness: 0.45, side: THREE.DoubleSide }); // latex
       mat.onBeforeCompile = (s) => { // crisp glove, wrist strap and sleeve, whatever the mesh density
         s.uniforms.uSleeve = { value: new THREE.Color(sleeveColor) };
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');

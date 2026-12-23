@@ -7,7 +7,10 @@
   <meta name="description" content="Eres el arquero y tienes tres vidas. ¿Cuántas le tapas a Fredy Montero?" />
   <title>¿Puedes pararlo?</title>
   <link rel="canonical" href="https://fredymontero.com/puedes-pararlo/" />
+  <link rel="alternate" hreflang="es" href="https://fredymontero.com/puedes-pararlo/" />
+  <link rel="alternate" hreflang="en" href="https://fredymontero.com/puedes-pararlo/en/" />
   <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_CO" />
   <meta property="og:title" content="¿Puedes pararlo? Fredy Montero patea, tú tapas" />
   <meta property="og:description" content="Eres el arquero y tienes tres vidas. Juega gratis en tu celular, sin instalar nada." />
   <meta property="og:url" content="https://fredymontero.com/puedes-pararlo/" />
@@ -16,6 +19,10 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f4dc1f'/%3E%3Cpath d='M7 25V8h18v17' fill='none' stroke='%230b2a1a' stroke-width='3'/%3E%3Ccircle cx='16' cy='18' r='4' fill='%230b2a1a'/%3E%3C/svg%3E" />
+  <link rel="preload" href="/players/crowd.webp" as="image" crossorigin="anonymous" />
+  <link rel="preload" href="/players/a.glb" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="/players/b.glb" as="fetch" crossorigin="anonymous" />
+  <link rel="preload" href="/fonts/sofia-sans-condensed-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
   <link rel="stylesheet" href="/src/save.css" />
 </head>
 <body data-phase="ready">
@@ -32,6 +39,7 @@
     </div>
     <div id="tools">
       <button type="button" id="lang" lang="en">English</button>
+      <button type="button" id="pause" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.500 5.500v13" /></svg></button>
       <button type="button" id="sound" aria-label="Quitar sonido"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500z" /><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" /><path class="cross" d="m16 9.500 5 5m0-5-5 5" /></svg></button>
     </div>
 
@@ -48,6 +56,13 @@
     <div id="hint" aria-hidden="true"><span id="hintText"></span></div>
     <p id="cue" role="status"></p>
 
+    <section id="paused" role="dialog" aria-labelledby="pausedTitle">
+      <h2 id="pausedTitle" data-text="paused"></h2>
+      <p data-text="ends"></p>
+      <button type="button" class="go" id="resume" data-text="resume"></button>
+      <div class="pair"><button type="button" id="restart" data-text="restart"></button><button type="button" id="quit" data-text="quit"></button></div>
+    </section>
+
     <section id="done">
       <div id="verdict" role="status"><h2 id="word"></h2><p id="why" class="num"></p></div>
       <div class="actions">
@@ -57,6 +72,7 @@
       </div>
     </section>
   </main>
+  <!-- first words -->
 
   <p id="error" role="alert" hidden>Este navegador no pudo abrir el juego en 3D. Prueba con Chrome o Safari. <span lang="en">This browser could not start the 3D game. Try Chrome or Safari.</span></p>
   <script type="module" src="/src/save.js"></script>

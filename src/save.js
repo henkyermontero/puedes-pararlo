@@ -3,10 +3,13 @@ import * as THREE from 'three';
 import data1 from './goal.json';
 import data from './goal2.json';
 import { buildGloves, loadPeople } from './people.js';
+import { arrived, whileLoading } from './loading.js';
+import { knit, weave } from './materials.js';
 import { buildPlay } from './play.js';
 import { LIVES, aimDive, glovesAt, isSave, judge, newGame, score } from './save-rules.js';
 import { TEXT } from './save-text.js';
 import { GOALS, LINE, goOtherWay, isBoss, makeShot, random, realShot, rebuilt, speedOf } from './shots.js';
+import { buildPipeline, startLevel } from './render.js';
 import { buildSound } from './sound.js';
 import { crowd } from './stadium.js';
 import { at, buildWorld } from './world.js';
@@ -17,35 +20,43 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SWIPE = 40;            // px of travel before a swipe counts
 const SLOW_LEAD = 0.34;      // match seconds before the strike when time starts to slow
 const READS_YOU_FROM = 4;    // from this shot on he punishes an early dive
+const byKeys = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const params = new URLSearchParams(location.search), rand = random(+params.get('seed') || Math.floor(Math.random() * 2e9));
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
 
 const canvas = $('scene');
+whileLoading((part) => { $('start').textContent = `${TEXT[document.documentElement.lang].loading} ${Math.round(part * 100)}%`; $('start').style.setProperty('--done', part); });
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); // render.js smooths the edges
 } catch (e) {
   $('error').hidden = false; document.querySelector('main').hidden = true;
   throw e;
 }
-let sharp = Math.min(devicePixelRatio, 2);
-renderer.setPixelRatio(sharp);
 renderer.shadowMap.enabled = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
 
-await document.fonts.load('800 150px "Sofia Sans Condensed"').catch(() => {});
+// Everything loads at once. The stadium needs only the crowd, so it is built and drawn while the players are still on their way.
+const font = document.fonts.load('800 150px "Sofia Sans Condensed"').catch(() => {}), coming = Promise.all([loadPeople(), font]); // shirt numbers use the font
+coming.catch(() => {}); // reported below
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-const [people, sheet] = await Promise.all([loadPeople(), new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}players/crowd.png`)]).catch((e) => {
+const failed = (e) => {
   $('error').innerHTML = 'El juego no terminó de cargar. Revisa tu conexión y recarga la página. <span lang="en">The game did not finish loading. Check your connection and reload.</span>';
   $('error').hidden = false; document.querySelector('main').hidden = true; throw e;
-});
+};
+const sheet = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}players/crowd.webp`).catch(failed); arrived('crowd.webp');
 sheet.colorSpace = THREE.SRGBColorSpace;
-const { goal, ball } = buildWorld(scene, renderer, { ...data, farEnd: true }, sheet);
+const level = ['high', 'mid', 'low'].find((l) => l === params.get('level')) ?? startLevel(), { goal, ball, sun, lamps } = buildWorld(scene, renderer, { ...data, farEnd: true }, sheet, { fine: level === 'high' });
+const overlay = new THREE.Scene(), pipe = buildPipeline(renderer, scene, camera, { sun, lamps, overlay, calm, level });
+camera.aspect = innerWidth / innerHeight; camera.position.copy(at(-1.45, 0, 1.72)); camera.lookAt(at(6.55, 0, camera.aspect < 1 ? -1.15 : 0.95)); camera.fov = camera.aspect < 1 ? 66 : 50; // close to where the game starts
+ camera.updateProjectionMatrix();
+pipe.resize(innerWidth, innerHeight); pipe.render();
+const [people] = await coming.catch(failed);
 const play = buildPlay(scene, data, { goal, ball, people, hero: true }); // Fredy in the Cartagena kit
 const { byId, pathAt, placeAll, trail } = play;
-const net = goal.group.children.find((c) => c.isLineSegments), keeper = byId.GK.mesh;
+const net = goal.group.getObjectByName('net'), keeper = byId.GK.mesh;
+for (const p of Object.values(byId)) pipe.track(p.mesh);
+pipe.track(ball);
 const REAL = [{ ...data, minute: '17' }, { ...data1, minute: '45+2' }, ...GOALS];
 let deck = []; // his real goals, shuffled: none comes back until all have been shot
 function realGoal(n) {
@@ -57,13 +68,14 @@ const sound = buildSound();
 
 // ---- Your gloves and arms ----
 const UP = new THREE.Vector3(0, 1, 0), RINGS = 44, SIDES = 12, NEAR = 0.5; // NEAR: the gloves sit halfway between your eyes and the ball
+const sleeveCloth = knit(new THREE.MeshStandardMaterial({ color: data.kits.keeper.shirt, roughness: 0.85, side: THREE.DoubleSide, normalMap: weave(), normalScale: new THREE.Vector2(0.18, 0.18) }), 3, 0.05);
 const hands = buildGloves(people, data.kits.keeper.shirt).map((glove, i) => { // left, then right
   const g = new THREE.BufferGeometry(), n = (RINGS + 1) * SIDES, index = [];
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   for (let r = 0; r < RINGS; r++) for (let k = 0; k < SIDES; k++) { const p = r * SIDES + k, q = r * SIDES + (k + 1) % SIDES; index.push(p, q, p + SIDES, q, q + SIDES, p + SIDES); }
-  g.setIndex(index);
-  const arm = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: data.kits.keeper.shirt, roughness: 0.85, side: THREE.DoubleSide })); arm.frustumCulled = false;
-  glove.traverse((o) => { o.castShadow = false; }); scene.add(glove, arm);
+  g.setIndex(index); g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: n * 2 }, (_, j) => (j % 2 ? Math.floor((j >> 1) / SIDES) / RINGS * 9 : ((j >> 1) % SIDES) / SIDES * 12)), 2));
+  const arm = new THREE.Mesh(g, sleeveCloth); arm.frustumCulled = false;
+  glove.traverse((o) => { o.castShadow = false; }); scene.add(glove, arm); pipe.track(glove); pipe.track(arm, { deforms: true });
   return { s: i ? -1 : 1, glove, arm };
 });
 const spot = new THREE.Vector3(), turnTo = new THREE.Quaternion(), tilt = new THREE.Euler(), curve = new THREE.CubicBezierCurve3(), mid = new THREE.Vector3(), along = new THREE.Vector3(), across = new THREE.Vector3(), upward = new THREE.Vector3(), out = new THREE.Vector3();
@@ -117,7 +129,7 @@ const tag = (() => {
   g.fillStyle = '#f4dc1f'; g.fillRect(256 - w / 2, 4, w, 104); g.fillStyle = '#0b2a1a'; g.fillText('Montero', 256, 60);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, depthTest: false, fog: false, toneMapped: false }));
-  s.center.set(0.5, 0); s.scale.set(0.26, 0.065, 1); scene.add(s); return s;
+  s.center.set(0.5, 0); s.scale.set(0.26, 0.065, 1); overlay.add(s); return s;
 })();
 
 // ---- The game ----
@@ -130,10 +142,13 @@ function begin() {
   sound.open(); sound.whistle(); game = newGame(); if (params.has('test')) game.n = +params.get('from') || 0; next();
 }
 function next() {
-  game.n++; shot = isBoss(game.n) ? realGoal(game.n) : makeShot(game.n, rand);
+  game.n++; deal();
+}
+function deal() {
+  shot = isBoss(game.n) ? realGoal(game.n) : makeShot(game.n, rand);
+  if (shot.kind === 'placed' && !shot.boss && !seen.has('placed')) shot.start -= 0.7; // time to read how to dive high
   setUp(); canvas.focus({ preventScroll: true });
   if (game.n === 1) hint('swipe'); else if (shot.boss) hint('boss', words.boss(shot.minute, words.how[shot.how])); else if (words[shot.kind] && !seen.has(shot.kind)) hint(shot.kind);
-  if (!shot.boss) seen.add(shot.kind); // a real goal shows its own line, so the hint is still owed
 }
 const seen = new Set();
 function setUp() {
@@ -151,27 +166,40 @@ function tryDive(dx, dy) {
 }
 function call() {
   const saved = isSave(result), lives = game.lives, won = score(game, result, shot.boss, shot.boss && game.n % 6 === 0);
+  if (!shot.boss) seen.add(shot.kind); // a real goal shows its own line, so the hint is still owed
   flags.result = saved ? 'saved' : 'goal'; clearHint(); setPhase('call'); showScore();
   $('word').textContent = words[saved ? result : 'goal'];
   $('why').textContent = saved ? (shot.boss ? words.wonBoss(won, game.lives > lives) : words.won(won, game.streak)) : words[why ?? (result === 'wrong' && shot.fake ? 'fake' : result)];
-  called = 0; replay = !saved || shot.boss || result === 'tips'; callFor = !saved ? 2 : replay ? 3 : 1.5;
-  if (saved) { sound.save(replay); navigator.vibrate?.(replay ? [50, 40, 90] : 50); if (replay) time = shot.shot - 0.15; } else { sound.goal(); navigator.vibrate?.(200); time = Math.min(time, shot.goal); }
+  const big = shot.boss || result === 'tips'; // his real goals and fingertips stay up longer
+  called = 0; replay = !saved; callFor = !saved ? 2 : big ? 2.8 : 1.5; // a save is seen from where you made it, a goal from behind the net
+  if (saved) { sound.save(big); navigator.vibrate?.(big ? [50, 40, 90] : 50); } else { sound.goal(); navigator.vibrate?.(200); time = Math.min(time, shot.goal); }
 }
 function over() {
-  const best = +store.get('best') || 0, isNew = game.points > best, dared = +params.get('reto') || 0;
-  if (isNew) store.set('best', game.points);
+  const best = +store.get('best') || 0, isNew = keepBest(), dared = +params.get('reto') || 0;
   setPhase('over'); flags.result = 'over'; sound.whistle();
   $('word').textContent = words.over(game.saves);
   $('why').textContent = words.sum(game.points, Math.max(best, game.points), isNew) + (dared ? (game.points > dared ? words.beat : words.short(dared - game.points + 1)) : '');
   $('dare').textContent = words.dareFriend; time = shot.shot - 0.8; called = 0; replay = true;
   $('again').focus({ preventScroll: true, focusVisible: false });
 }
+function keepBest() { const isNew = game.points > (+store.get('best') || 0); if (isNew) store.set('best', game.points); return isNew; }
+
+// ---- Pause ----
+let paused = false;
+function pause() {
+  if (paused || (phase !== 'run' && phase !== 'call')) return;
+  paused = true; flags.paused = ''; from = null; held.clear(); sound.sleep(true); $('resume').focus({ preventScroll: true, focusVisible: byKeys });
+}
+function unpause() { paused = false; delete flags.paused; sound.sleep(false); }
+function resume() { unpause(); if (phase === 'run') deal(); else canvas.focus({ preventScroll: true }); } // mid-shot he takes a new one: nobody loses a life to a phone call, or gets a second look at the same ball
+$('pause').addEventListener('click', pause); $('resume').addEventListener('click', resume);
+$('restart').addEventListener('click', () => { keepBest(); unpause(); begin(); }); $('quit').addEventListener('click', () => { keepBest(); unpause(); quit(); });
 function quit() { clearHint(); setPhase('ready'); shot = realShot(REAL[0], 0); play.load(shot); dive = result = null; replay = false; heading = null; body = null; showTarget(); $('start').focus(); }
 function moveOn() { if (game.lives > 0) next(); else over(); }
 $('start').addEventListener('click', begin); $('again').addEventListener('click', begin);
 
 $('dare').addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}?reto=${game.points}${lang === 'en' ? '&lang=en' : ''}`, text = words.message(game.saves, game.points);
+  const url = `${location.origin}${import.meta.env.VITE_GAME}?reto=${game.points}${lang === 'en' ? '&lang=en' : ''}`, text = words.message(game.saves, game.points);
   if (navigator.share) { await navigator.share({ text, url }).catch(() => {}); return; }
   const all = `${text} ${url}`;
   try { await navigator.clipboard.writeText(all); } catch { // plain http pages have no clipboard
@@ -181,18 +209,21 @@ $('dare').addEventListener('click', async () => {
 });
 
 // ---- Words, score and sound button ----
-let lang = params.get('lang') ?? store.get('lang'), words;
+let lang = document.documentElement.lang, words; // first-words.js has already chosen
 function speak(to) {
   lang = TEXT[to] ? to : 'es'; words = TEXT[lang];
   document.documentElement.lang = lang; document.title = words.title;
   document.querySelector('meta[name="description"]').content = words.about;
   for (const el of document.querySelectorAll('[data-text]')) el.textContent = words[el.dataset.text];
-  canvas.setAttribute('aria-label', words.scene); $('start').textContent = words.start;
+  canvas.setAttribute('aria-label', words.scene); if (!$('start').disabled) $('start').textContent = words.start; $('pause').setAttribute('aria-label', words.pause);
   $('watch').href = `${import.meta.env.VITE_REPLAY}?goal=any&lang=${lang}`; // a different goal every time it opens
   $('lang').textContent = words.switch; $('lang').lang = lang === 'es' ? 'en' : 'es';
   showTarget(); showScore(); showSound();
 }
-$('lang').addEventListener('click', () => { speak(lang === 'es' ? 'en' : 'es'); store.set('lang', lang); });
+$('lang').onclick = () => {
+  speak(lang === 'es' ? 'en' : 'es'); store.set('lang', lang);
+  const url = new URL(location.href); url.searchParams.set('lang', lang); history.replaceState(null, '', url); // the link they copy is the one they see
+};
 function showTarget() {
   const dared = +params.get('reto') || 0, best = +store.get('best') || 0;
   $('target').hidden = !dared && !best; $('target').textContent = dared ? words.dare(dared) : words.record(best);
@@ -204,7 +235,7 @@ function showScore() {
 }
 function showSound() { $('sound').classList.toggle('off', !sound.on); $('sound').setAttribute('aria-label', sound.on ? words.mute : words.unmute); }
 $('sound').addEventListener('click', () => { sound.set(!sound.on); sound.open(); store.set('sound', sound.on ? 'on' : 'off'); showSound(); if (phase === 'run') canvas.focus({ preventScroll: true }); });
-function hint(key, text = words[key]) {
+function hint(key, text = Array.isArray(words[key]) ? words[key][byKeys ? 1 : 0] : words[key]) {
   if (cue === key) return; cue = key;
   flags.hint = key; $('hintText').textContent = $('cue').textContent = text;
 }
@@ -219,7 +250,7 @@ function ballAt(t) {
 // ---- Swipe, drag or arrow keys ----
 let from = null;
 addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary || e.target.closest?.('button, a')) return;
+  if (paused || !e.isPrimary || e.target.closest?.('button, a')) return;
   if (phase === 'run') from = [e.clientX, e.clientY]; else if (phase === 'call' && called > 0.7) moveOn(); // tap to skip ahead
 });
 addEventListener('pointermove', (e) => {
@@ -230,7 +261,8 @@ addEventListener('pointermove', (e) => {
 for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { from = null; });
 const held = new Set();
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (phase === 'run' || phase === 'call')) { quit(); return; }
+  if (e.key === 'Escape') { if (paused) resume(); else pause(); return; }
+  if (paused) return;
   if ((e.key === 'Enter' || e.key === ' ') && phase === 'call' && called > 0.7 && !e.repeat && !e.target.closest?.('button')) { e.preventDefault(); moveOn(); return; }
   if (!e.key.startsWith('Arrow') || e.metaKey || e.ctrlKey || e.altKey) return;
   e.preventDefault(); held.add(e.key);
@@ -240,8 +272,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => held.delete(e.key));
 addEventListener('blur', () => held.clear());
-// A call or a message mid-shot should not cost a life: the same shot starts again.
-document.addEventListener('visibilitychange', () => { from = null; sound.sleep(document.hidden); if (!document.hidden && phase === 'run') setUp(); });
+document.addEventListener('visibilitychange', () => { from = null; if (document.hidden) pause(); sound.sleep(document.hidden || paused); });
 
 // ---- Cameras ----
 let heading = null, lift = 1, body = null;
@@ -301,21 +332,25 @@ function draw(dt) {
   if (replay) { placeKeeper(g); replayView(); } else playerView(g, dt);
   placeHands(g, !replay);
   camera.updateProjectionMatrix();
-  renderer.render(scene, camera);
+  if (replay !== behind) { behind = replay; pipe.cut(); }
+  pipe.render(dt);
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; }
+let behind = false; // which of the two cameras drew the last picture
+function resize() { pipe.resize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; }
 addEventListener('resize', resize); resize();
 
 let before = performance.now(), slowFor = 0;
 renderer.setAnimationLoop((ms) => {
   const real = (ms - before) / 1000, dt = Math.min(0.05, Math.max(0, real)); before = ms;
-  if (real > 0.024 && real < 0.2) slowFor += real; else slowFor = Math.max(0, slowFor - real); // a phone that can't keep up gets a softer picture, not a stutter
-  if (slowFor > 1.5 && sharp > 1) { sharp = Math.max(1, sharp - 0.4); renderer.setPixelRatio(sharp); resize(); slowFor = 0; }
+  if (real > 0.024 && real < 0.2) slowFor += real; else slowFor = Math.max(0, slowFor - real); // a phone that can't keep up gets a simpler picture, not a stutter
+  if (slowFor > 1.2) { pipe.slower(); slowFor = 0; }
+  if (paused) { draw(0); return; }
   step(dt); draw(dt);
   const joy = phase === 'call' ? 0.8 : phase === 'over' ? 0.6 : phase === 'run' ? 0.12 + 0.09 * Math.min(5, game.streak) + (shot.boss ? 0.2 : 0) : 0.12;
   crowd.time.value += calm ? 0 : dt; crowd.joy.value += (joy - crowd.joy.value) * Math.min(1, dt * 3); sound.mood(joy);
   if (phase === 'run') flags.shot = time >= shot.shot ? 'yes' : 'no';
 });
+if (params.has('test')) window.pipe = pipe;
 if (store.get('sound') === 'off') sound.set(false);
 console.assert($('lives').children.length === LIVES);
-speak(lang); $('start').disabled = false;
+$('start').disabled = false; speak(document.documentElement.lang); flags.ready = '';

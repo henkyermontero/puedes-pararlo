@@ -12,3 +12,6 @@ characters/fredy-cartagena/*
 # Video making, tied to one computer
 tools/film.mjs
 tools/render.sh
+
+# Reviews
+critique/

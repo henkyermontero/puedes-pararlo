@@ -117,3 +117,9 @@ button:active { background: #28603f; }
   .cams button { padding: 0 0.5rem; }
   .transport { flex: 1; margin: 0; }
 }
+
+/* While loading, the box fills with the real download. */
+body { --done: 0; }
+#start:disabled, body[data-goal]:not([data-ready]) header { background: linear-gradient(var(--fill) 0 0) no-repeat left / calc(max(0.03, var(--done)) * 100%) 100%, var(--rest); transition: background-size 0.25s var(--ease); }
+#start:disabled { --fill: #2f7a4b; --rest: #1c4a30; }
+header { --fill: #1f5a38; --rest: var(--panel); }
