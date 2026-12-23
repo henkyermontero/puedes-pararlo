@@ -3,6 +3,7 @@ const es = (n) => n.toLocaleString('es-CO'), en = (n) => n.toLocaleString('en-US
 export const TEXT = {
   es: {
     title: '¿Puedes pararlo?',
+    know: '¿Qué tanto conoces cómo define Fredy Montero?',
     about: 'Eres el arquero y tienes tres vidas. ¿Cuántas le tapas a Fredy Montero?',
     intro: 'Eres el arquero y tienes tres vidas. Montero patea distinto cada vez, y cada vez más rápido.',
     touch: 'Espera a que patee. Luego desliza hacia el balón: a un lado, o a un lado y arriba.',
@@ -25,6 +26,7 @@ export const TEXT = {
   },
   en: {
     title: 'Can you stop him?',
+    know: 'How well do you know how Fredy Montero finishes?',
     about: 'You are the goalkeeper with three lives. How many can you save from Fredy Montero?',
     intro: 'You’re the keeper, with three lives. Montero shoots differently every time, and faster every time.',
     touch: 'Wait for the shot. Then swipe at the ball: to one side, or to one side and up.',
