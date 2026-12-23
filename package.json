@@ -1,0 +1,20 @@
+{
+  "name": "puedes-pararlo",
+  "version": "1.0.0",
+  "description": "Can you stop him? A free 3D goalkeeper game against Fredy Montero",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:site": "vite build --mode site",
+    "test": "node --test tools/save-rules.test.mjs"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  },
+  "private": true
+}

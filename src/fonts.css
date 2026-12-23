@@ -1,0 +1,7 @@
+@font-face {
+  font-family: "Sofia Sans Condensed";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/fonts/sofia-sans-condensed-latin.woff2") format("woff2");
+}

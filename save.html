@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#071a11" />
+  <meta name="description" content="Eres el arquero y tienes tres vidas. ¿Cuántas le tapas a Fredy Montero?" />
+  <title>¿Puedes pararlo?</title>
+  <link rel="canonical" href="https://fredymontero.com/puedes-pararlo/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="¿Puedes pararlo? Fredy Montero patea, tú tapas" />
+  <meta property="og:description" content="Eres el arquero y tienes tres vidas. Juega gratis en tu celular, sin instalar nada." />
+  <meta property="og:url" content="https://fredymontero.com/puedes-pararlo/" />
+  <meta property="og:image" content="https://fredymontero.com/puedes-pararlo/share.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f4dc1f'/%3E%3Cpath d='M7 25V8h18v17' fill='none' stroke='%230b2a1a' stroke-width='3'/%3E%3Ccircle cx='16' cy='18' r='4' fill='%230b2a1a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/save.css" />
+</head>
+<body data-phase="ready">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="glove" viewBox="0 0 24 24"><path d="M7 21h9v-3.2c1.6-1.4 2.5-3 2.5-5.1V7.4a1.4 1.4 0 0 0-2.8 0V4.6a1.4 1.4 0 0 0-2.8 0v-1a1.4 1.4 0 0 0-2.8 0v1.6a1.4 1.4 0 0 0-2.8 0v7.3l-1.5-1.8a1.5 1.5 0 0 0-2.3 1.9L7 17.8z" /></symbol>
+  </svg>
+  <canvas id="scene" tabindex="-1" role="application"></canvas>
+
+  <main>
+    <div id="hud">
+      <p id="points" class="num" role="img"><span aria-hidden="true">0</span></p>
+      <p id="streak" class="num" role="img"></p>
+      <p id="lives" role="img"><svg><use href="#glove" /></svg><svg><use href="#glove" /></svg><svg><use href="#glove" /></svg></p>
+    </div>
+    <div id="tools">
+      <button type="button" id="lang" lang="en">English</button>
+      <button type="button" id="sound" aria-label="Quitar sonido"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.500V5.500L7.500 9.500z" /><path class="waves" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" /><path class="cross" d="m16 9.500 5 5m0-5-5 5" /></svg></button>
+    </div>
+
+    <section id="ready">
+      <h1 data-text="title">¿Puedes pararlo?</h1>
+      <p data-text="intro">Eres el arquero y tienes tres vidas. Montero patea distinto cada vez, y cada vez más rápido.</p>
+      <p class="how touch" data-text="touch">Espera a que patee. Luego desliza hacia el balón: a un lado, o a un lado y arriba.</p>
+      <p class="how keys" data-text="keys">Espera a que patee. Luego usa ← o →, y mantén ↑ si va alto. También puedes arrastrar.</p>
+      <p id="target" class="num" hidden></p>
+      <button type="button" class="go" id="start" disabled>Cargando…</button>
+    </section>
+
+    <div id="hint" aria-hidden="true"><span id="hintText"></span></div>
+    <p id="cue" role="status"></p>
+
+    <section id="done">
+      <div id="verdict" role="status"><h2 id="word"></h2><p id="why" class="num"></p></div>
+      <div class="actions">
+        <button type="button" class="go" id="again" data-text="again"></button>
+        <button type="button" id="dare" data-text="dareFriend"></button>
+        <a id="watch" href="%VITE_REPLAY%?goal=any&amp;lang=es" data-text="watch">Ver el gol real en 3D</a>
+      </div>
+    </section>
+  </main>
+
+  <p id="error" role="alert" hidden>Este navegador no pudo abrir el juego en 3D. Prueba con Chrome o Safari. <span lang="en">This browser could not start the 3D game. Try Chrome or Safari.</span></p>
+  <script type="module" src="/src/save.js"></script>
+</body>
+</html>

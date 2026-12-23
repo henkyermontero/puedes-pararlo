@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b2a1a" />
+  <title>Fredy Montero, 45+2: the goal in 3D</title>
+  <link rel="canonical" href="https://fredymontero.com/puedes-pararlo/gol/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Los goles de Fredy Montero en 3D" />
+  <meta property="og:description" content="Míralos desde donde quieras: la tribuna, el arquero o detrás del arco." />
+  <meta property="og:url" content="https://fredymontero.com/puedes-pararlo/gol/" />
+  <meta property="og:image" content="https://fredymontero.com/puedes-pararlo/share.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f4dc1f'/%3E%3Cpath d='M12 9v14l11-7z' fill='%230b2a1a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene" tabindex="0" aria-label="3D replay of the goal. Drag to look around, scroll or pinch to zoom."></canvas>
+
+  <header>
+    <h1></h1>
+    <p id="about" role="status"></p>
+    <nav><a id="another" href="%VITE_REPLAY%?goal=any"></a><a id="game" href="%VITE_GAME%"></a></nav>
+  </header>
+
+  <p id="error" role="alert" hidden>This browser could not start 3D graphics. Turn on hardware acceleration, or open the page in Chrome or Safari.</p>
+
+  <section id="controls" aria-label="Replay controls">
+    <div class="cams" role="group" aria-label="Camera">
+      <button type="button" data-cam="tv">TV</button>
+      <button type="button" data-cam="fred">Montero</button>
+      <button type="button" data-cam="keeper">Keeper</button>
+      <button type="button" data-cam="net">Behind net</button>
+      <button type="button" data-cam="top">Above</button>
+    </div>
+    <div class="transport">
+      <button type="button" id="play" aria-label="Play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4.5v15l12.5-7.5z" /></svg>
+      </button>
+      <div class="timeline">
+        <input id="seek" type="range" min="0" step="0.01" value="0" aria-label="Time in the replay" />
+        <div class="moments" id="moments"></div>
+      </div>
+      <button type="button" id="speed" aria-label="Playback speed: normal">1x</button>
+    </div>
+  </section>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

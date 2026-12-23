@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-site
+.DS_Store
+.impeccable
+src-backup-*
+
+# Originals that stay on Fredy's computer: photos, and the kit before the logos came off
+characters/fredy-cartagena/*
+!characters/fredy-cartagena/fredy-game.glb
+
+# Video making, tied to one computer
+tools/film.mjs
+tools/render.sh
